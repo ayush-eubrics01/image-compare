@@ -1,4 +1,5 @@
 mod app;
+mod matcher;
 mod settings;
 mod ui;
 
