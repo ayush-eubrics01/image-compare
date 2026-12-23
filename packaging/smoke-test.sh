@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: smoke-test.sh <application> <screenshot.png>
 # Starts the application with two matching images and fails if it does not keep running.
+# On Linux it also fails if the images are not visible.
 set -euo pipefail
 work=$(mktemp -d)
 mkdir -p "$work/originals" "$work/edits" "$work/config/image-compare"
@@ -24,7 +25,7 @@ app=$!
 sleep 10
 case "$(uname)" in
     Darwin) screencapture -x "$2" || true ;;
-    Linux) import -window root "$2" || true ;;
+    Linux) xwd -root -silent | convert xwd:- "$2" ;;
     *) powershell -NoProfile -Command "Add-Type -A System.Windows.Forms,System.Drawing; \
         \$s = [Windows.Forms.Screen]::PrimaryScreen.Bounds; \
         \$b = New-Object Drawing.Bitmap \$s.Width, \$s.Height; \
@@ -33,4 +34,9 @@ case "$(uname)" in
 esac
 cat "$work/log"
 kill "$app" || { echo "The application did not keep running"; exit 1; }
-echo "The application is running"
+if [ "$(uname)" = Linux ]; then
+    colors=$(convert "$2" -depth 8 -format '%[pixel:p{320,380}] %[pixel:p{960,380}]' info:)
+    echo "Colors on screen: $colors"
+    [ "$colors" = "srgb(224,64,32) srgb(32,128,224)" ] || { echo "Images not visible"; exit 1; }
+fi
+echo "The application is running and was captured"

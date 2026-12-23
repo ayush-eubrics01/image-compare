@@ -49,7 +49,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libfontconfig-dev libxkbcommon-x11-dev \
-            mesa-vulkan-drivers xvfb imagemagick
+            mesa-vulkan-drivers xvfb x11-apps imagemagick
 
       - name: Test
         if: github.event_name == 'pull_request'
