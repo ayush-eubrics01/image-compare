@@ -28,7 +28,9 @@ jobs:
           # The oldest available Ubuntu, so that the binary also runs on older distributions.
           - { name: linux, os: ubuntu-22.04 }
           - { name: windows, os: windows-2025 }
-          - { name: macos, os: macos-26 }
+          # Apple silicon machines are often unavailable for longer than GitHub waits. This one builds
+          # for both, but can only start the Intel version.
+          - { name: macos, os: macos-26-intel }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
