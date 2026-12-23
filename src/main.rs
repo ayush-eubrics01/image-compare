@@ -1,3 +1,6 @@
+// No console window next to the application on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod app;
 mod filesystem;
 mod image_loader;
@@ -7,8 +10,8 @@ mod ui;
 
 use app::{Close, Next, Previous, Refresh, ThreeImages, TwoImages, Viewer};
 use gpui::{
-    App, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions,
-    prelude::*, px, size,
+    App, Bounds, KeyBinding, QuitMode, TitlebarOptions, WindowBounds, WindowDecorations,
+    WindowOptions, prelude::*, px, size,
 };
 
 /// glibc keeps freed buffers of up to 32 MB for reuse, which adds up to hundreds of megabytes after
@@ -36,6 +39,16 @@ fn main() {
             KeyBinding::new("r", Refresh, None),
             KeyBinding::new("escape", Close, None),
         ]);
+        // By default an application keeps running without windows on macOS.
+        cx.set_quit_mode(QuitMode::LastWindowClosed);
+        #[cfg(target_os = "macos")]
+        {
+            cx.bind_keys([KeyBinding::new("cmd-q", app::Quit, None)]);
+            cx.on_action(|_: &app::Quit, cx| cx.quit());
+            cx.set_menus([gpui::Menu::new("AI Image Compare")
+                .items([gpui::MenuItem::action("Quit AI Image Compare", app::Quit)])]);
+            cx.activate(true);
+        }
         let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
         cx.open_window(
             WindowOptions {

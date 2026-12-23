@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AI Image Compare
+Comment=Compare original images with their AI-edited versions
+Exec=image-compare
+Icon=image-compare
+Terminal=false
+Categories=Graphics;Viewer;
+Keywords=photo;image;compare;edit;AI;
+StartupWMClass=image-compare

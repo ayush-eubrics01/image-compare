@@ -19,6 +19,8 @@ use std::{
 };
 
 actions!(viewer, [Previous, Next, TwoImages, ThreeImages, Refresh, Close]);
+#[cfg(target_os = "macos")]
+actions!(viewer, [Quit]);
 
 /// Decoding a large photo briefly needs 100 MB, so only a full set of panels runs at once.
 const PARALLEL_LOADS: usize = 3;

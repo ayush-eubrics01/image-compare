@@ -1,4 +1,5 @@
-//! User settings, stored as `key=value` lines in `~/.config/image-compare/settings`.
+//! User settings, stored as `key=value` lines in `~/.config/image-compare/settings`
+//! or `%APPDATA%\image-compare\settings`.
 
 use std::{env, fs, io, path::PathBuf};
 
@@ -76,7 +77,7 @@ impl Settings {
 }
 
 fn file() -> Option<PathBuf> {
-    let config = env::var_os("XDG_CONFIG_HOME")
+    let config = env::var_os(if cfg!(windows) { "APPDATA" } else { "XDG_CONFIG_HOME" })
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| Some(env::home_dir()?.join(".config")))?;

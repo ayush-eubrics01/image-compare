@@ -1,0 +1,129 @@
+# Builds the application for Linux, Windows and macOS.
+# Pull requests are built and tested. Pushing a tag such as v0.1.0 also publishes a release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The small binary takes several times longer to build, so only releases use it.
+  PROFILE: ${{ startsWith(github.ref, 'refs/tags/') && 'dist' || 'release' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest available Ubuntu, so that the binary also runs on older distributions.
+          - { name: linux, os: ubuntu-22.04 }
+          - { name: windows, os: windows-2025 }
+          - { name: macos, os: macos-26 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [[ $GITHUB_REF == refs/tags/* && $GITHUB_REF_NAME != "v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libfontconfig-dev libxkbcommon-x11-dev \
+            mesa-vulkan-drivers xvfb imagemagick
+
+      - name: Test
+        if: github.event_name == 'pull_request'
+        run: cargo test --locked --profile "$PROFILE"
+
+      - name: Build
+        if: runner.os != 'macOS'
+        run: cargo build --locked --profile "$PROFILE"
+
+      - name: Build for Intel and Apple silicon
+        if: runner.os == 'macOS'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --locked --profile "$PROFILE" \
+            --target aarch64-apple-darwin --target x86_64-apple-darwin
+          mkdir -p "target/$PROFILE"
+          lipo -create -output "target/$PROFILE/image-compare" \
+            target/{aarch64,x86_64}-apple-darwin/"$PROFILE"/image-compare
+
+      - name: Package
+        run: |
+          case "$RUNNER_OS" in
+            Linux) packaging/linux/package.sh "target/$PROFILE/image-compare" "$VERSION" out ;;
+            macOS) packaging/macos/package.sh "target/$PROFILE/image-compare" "$VERSION" out ;;
+            Windows)
+              mkdir out
+              cp "target/$PROFILE/image-compare.exe" "out/image-compare-$VERSION-windows-x64.exe" ;;
+          esac
+          ls -l out
+
+      - name: Start the packaged application
+        run: |
+          mkdir screenshot
+          case "$RUNNER_OS" in
+            Linux)
+              sudo apt-get install -y ./out/*.deb
+              xvfb-run -s "-screen 0 1280x800x24" \
+                packaging/smoke-test.sh image-compare screenshot/linux.png ;;
+            macOS)
+              hdiutil attach -mountpoint /tmp/dmg out/*.dmg
+              packaging/smoke-test.sh "/tmp/dmg/AI Image Compare.app/Contents/MacOS/image-compare" \
+                screenshot/macos.png ;;
+            Windows) packaging/smoke-test.sh out/*.exe screenshot/windows.png ;;
+          esac
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshot-${{ matrix.name }}
+          path: screenshot
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.name }}
+          path: out
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          path: out
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "AI Image Compare ${GITHUB_REF_NAME#v}" out/*
