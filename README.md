@@ -40,7 +40,7 @@ dialog (`xdg-desktop-portal`, present on all common desktops).
 |---------------|---------------------------------------------------------------------|
 | `←` / `→`     | Previous / next original                                            |
 | `2` / `3`     | Two or three images side by side                                    |
-| `R`           | Look for new files, forget files picked by hand for this photo      |
+| `R`           | Read the images again, forget files picked by hand for this photo   |
 | `Esc`         | Close the list or the settings                                      |
 
 JPEG, PNG, WebP, GIF, BMP are supported; animations show their first frame.
