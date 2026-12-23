@@ -9,6 +9,8 @@ gpui = { version = "0.3.0", default-features = false, features = ["wayland", "x1
 gpui_platform = { version = "0.3.0", default-features = false, features = ["wayland", "x11"] }
 # Already part of GPUI's dependency tree; listed to decode and downscale images ourselves.
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+# 15x faster than the filters in `image`: 15 ms instead of 230 ms for a 24 megapixel photo.
+fast_image_resize = { version = "5.5", features = ["image"] }
 
 [profile.release]
 lto = "thin"

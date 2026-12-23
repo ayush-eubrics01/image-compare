@@ -1,5 +1,6 @@
 mod app;
 mod filesystem;
+mod image_loader;
 mod matcher;
 mod settings;
 mod ui;
