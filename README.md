@@ -3,6 +3,22 @@
 A small native viewer that shows an original image next to one or two AI-edited versions of it.
 Written in Rust with [GPUI](https://gpui.rs). It only ever reads your images.
 
+## Download
+
+The [releases page](https://github.com/ayush-eubrics01/image-compare/releases) has a file for each
+system:
+
+- **Windows:** `.exe`, runs without installation.
+- **macOS 12 or later:** `.dmg` for Intel and Apple silicon. Drag the application into Applications.
+- **Ubuntu 22.04 or later, Debian 12 or later:** `.deb`, adds a menu entry.
+- **Other Linux:** `.tar.gz`, to be unpacked into `/usr/local` or `~/.local`.
+
+The files are not signed, so Windows and macOS warn on first start. On Windows choose "More info" and
+"Run anyway". On macOS allow the application in System Settings, Privacy & Security.
+
+To publish a new version, change `version` in `Cargo.toml`, run `cargo check`, commit, and push a tag
+such as `v0.2.0`. GitHub then builds all files and creates the release.
+
 ## Build
 
 You need [rustup](https://rustup.rs) (the right compiler version is picked up from
@@ -40,10 +56,11 @@ dialog (`xdg-desktop-portal`, present on all common desktops).
 |---------------|---------------------------------------------------------------------|
 | `←` / `→`     | Previous / next original                                            |
 | `2` / `3`     | Two or three images side by side                                    |
-| `R`           | Look for new files, forget files picked by hand for this photo      |
+| `R`           | Read the images again, forget files picked by hand for this photo   |
 | `Esc`         | Close the list or the settings                                      |
 
-JPEG, PNG, WebP, GIF, BMP are supported; animations show their first frame.
+JPEG, PNG, WebP, GIF, BMP and Canon CR2 are supported. Animations show their first frame. For CR2
+files the JPEG that the camera stored in the file is shown, not the raw data itself.
 
 ## How matching works
 
@@ -105,7 +122,9 @@ already part of GPUI) and `fast_image_resize` (15 times faster scaling than `ima
 
 - Embedded color profiles are ignored. A Display P3 photo next to an sRGB edit can therefore show
   a color difference that is not in the files.
-- HEIC, AVIF, TIFF and RAW files are not listed.
+- HEIC, AVIF, TIFF and raw files other than CR2 are not listed.
+- On Ubuntu 22.04 without a graphics card, the window can stay black on X11. Starting the application
+  with `VK_ICD_FILENAMES=/dev/null image-compare` uses OpenGL instead.
 - Images above 512 MB decoded (about 170 megapixels) are refused.
 - There is no zoom; images always fit the panel.
-- Developed and tested on Linux. GPUI also supports macOS and Windows, but this is untested there.
+- Developed on Linux. On Windows and macOS only starting and showing images is tested, automatically.

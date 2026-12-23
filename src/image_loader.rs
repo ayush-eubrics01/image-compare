@@ -2,8 +2,15 @@
 
 use fast_image_resize::Resizer;
 use gpui::RenderImage;
-use image::{DynamicImage, Frame, ImageDecoder, ImageError, ImageReader, metadata::Orientation};
-use std::{io, path::Path, sync::Arc};
+use image::{
+    DynamicImage, Frame, ImageDecoder, ImageError, ImageFormat, ImageReader, metadata::Orientation,
+};
+use std::{
+    fs::File,
+    io::{self, Read, Seek, SeekFrom},
+    path::Path,
+    sync::Arc,
+};
 
 /// Width and height in physical pixels.
 pub type Pixels = (u32, u32);
@@ -21,16 +28,64 @@ pub fn load(path: &Path, area: Pixels) -> Result<Arc<RenderImage>, String> {
 }
 
 fn decode(path: &Path, area: Pixels) -> Result<image::RgbaImage, String> {
+    if path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("cr2")) {
+        let (jpeg, orientation) =
+            camera_jpeg(path).map_err(|err| describe(&ImageError::IoError(err)))?;
+        let decoder = ImageReader::with_format(io::Cursor::new(jpeg), ImageFormat::Jpeg)
+            .into_decoder()
+            .map_err(|err| describe(&err))?;
+        return render(decoder, orientation, area);
+    }
     let reader = ImageReader::open(path).and_then(ImageReader::with_guessed_format);
     let mut decoder = reader
         .map_err(|err| describe(&ImageError::IoError(err)))?
         .into_decoder()
         .map_err(|err| describe(&err))?;
+    // Cameras store rotated photos sideways; edited versions usually are upright already.
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    render(decoder, orientation, area)
+}
+
+/// The JPEG in full size that Canon cameras store in every CR2 file next to the raw data, and how
+/// it has to be turned. A CR2 file is a TIFF file whose first directory describes this JPEG.
+fn camera_jpeg(path: &Path) -> io::Result<(Vec<u8>, Orientation)> {
+    let mut file = File::open(path)?;
+    let mut header = [0; 10];
+    file.read_exact(&mut header)?;
+    if !header.starts_with(b"II*\0") || !header.ends_with(b"CR") {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let number = |bytes: &[u8]| bytes.iter().rev().fold(0, |sum, b| sum << 8 | u64::from(*b));
+
+    file.seek(SeekFrom::Start(number(&header[4..8])))?;
+    let mut count = [0; 2];
+    file.read_exact(&mut count)?;
+    let (mut start, mut length, mut orientation) = (0, 0, Orientation::NoTransforms);
+    for _ in 0..number(&count) {
+        // Tag, type, number of values, value.
+        let mut entry = [0; 12];
+        file.read_exact(&mut entry)?;
+        match number(&entry[..2]) {
+            0x111 => start = number(&entry[8..]),
+            0x117 => length = number(&entry[8..]),
+            0x112 => orientation = Orientation::from_exif(entry[8]).unwrap_or(orientation),
+            _ => {}
+        }
+    }
+    file.seek(SeekFrom::Start(start))?;
+    let mut jpeg = Vec::new();
+    file.take(length).read_to_end(&mut jpeg)?;
+    Ok((jpeg, orientation))
+}
+
+fn render(
+    decoder: impl ImageDecoder,
+    orientation: Orientation,
+    area: Pixels,
+) -> Result<image::RgbaImage, String> {
     if decoder.total_bytes() > MAX_BYTES {
         return Err("Image is too large".to_owned());
     }
-    // Cameras store rotated photos sideways; edited versions usually are upright already.
-    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder).map_err(|err| describe(&err))?;
 
     let turned = matches!(
@@ -72,7 +127,9 @@ fn describe(error: &ImageError) -> String {
         ImageError::IoError(err) => match err.kind() {
             io::ErrorKind::NotFound => "File no longer exists",
             io::ErrorKind::PermissionDenied => "No permission to read this file",
-            io::ErrorKind::UnexpectedEof => "Damaged or incomplete image",
+            io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData => {
+                "Damaged or incomplete image"
+            }
             _ => return format!("Cannot read this file: {err}"),
         },
         ImageError::Unsupported(_) => "Unsupported image format",
@@ -85,7 +142,7 @@ fn describe(error: &ImageError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::{ImageFormat, Rgb, RgbImage, Rgba};
+    use image::{Rgb, RgbImage, Rgba};
     use std::{fs, path::PathBuf};
 
     fn file(name: &str) -> PathBuf {
@@ -145,6 +202,26 @@ mod tests {
         bytes.splice(2..2, exif.iter().copied());
         let image = load_bytes("rotated.jpg", &bytes, (100, 100)).unwrap();
         assert_eq!(image.dimensions(), (50, 100));
+    }
+
+    #[test]
+    fn shows_the_camera_jpeg_of_cr2_files() {
+        let jpeg = encode((400, 200), ImageFormat::Jpeg);
+        let mut cr2 = b"II*\0\x10\0\0\0CR\x02\0\0\0\0\0\x03\0".to_vec();
+        for (tag, value) in [(0x111_u16, 58), (0x112, 6), (0x117, jpeg.len() as u32)] {
+            cr2.extend(tag.to_le_bytes());
+            cr2.extend([4, 0, 1, 0, 0, 0]);
+            cr2.extend(value.to_le_bytes());
+        }
+        cr2.extend([0; 4]);
+        cr2.extend(&jpeg);
+        let image = load_bytes("photo.CR2", &cr2, (100, 100)).unwrap();
+        assert_eq!(image.dimensions(), (50, 100), "turned as the file says");
+
+        for damaged in [&cr2[..5], &cr2[..30], &cr2[..58], &jpeg[..]] {
+            let error = load_bytes("damaged.cr2", damaged, (100, 100)).unwrap_err();
+            assert_eq!(error, "Damaged or incomplete image");
+        }
     }
 
     #[test]

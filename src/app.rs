@@ -19,6 +19,8 @@ use std::{
 };
 
 actions!(viewer, [Previous, Next, TwoImages, ThreeImages, Refresh, Close]);
+#[cfg(target_os = "macos")]
+actions!(viewer, [Quit]);
 
 /// Decoding a large photo briefly needs 100 MB, so only a full set of panels runs at once.
 const PARALLEL_LOADS: usize = 3;
@@ -76,7 +78,7 @@ pub struct Viewer {
     /// Panel size in physical pixels.
     area: Pixels,
     resize: Option<Task<()>>,
-    _bounds: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 impl Viewer {
@@ -88,6 +90,13 @@ impl Viewer {
                 cx.background_executor().timer(RESIZE_PAUSE).await;
                 this.update_in(cx, |this, window, cx| this.fit_panels(window, cx)).ok();
             }));
+        });
+        // Shows edits that were saved while another application was in front.
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.scan(ORIGINALS, cx);
+                this.scan(EDITS, cx);
+            }
         });
         let mut this = Self {
             settings: Settings::load(),
@@ -104,7 +113,7 @@ impl Viewer {
             wanted: Vec::new(),
             area: (0, 0),
             resize: None,
-            _bounds: bounds,
+            _subscriptions: [bounds, activation],
         };
         this.fit_panels(window, cx);
         this.scan(ORIGINALS, cx);
@@ -157,6 +166,12 @@ impl Viewer {
                     Ok(files) => (files, None),
                     Err(error) => (Vec::new(), Some(error.into())),
                 };
+                let folder = &mut this.folders[which];
+                folder.scan = None;
+                let same = folder.files.iter().map(|file| &file.path);
+                if folder.error == error && same.eq(files.iter().map(|file| &file.path)) {
+                    return cx.notify();
+                }
                 this.folders[which] = Folder { files, error, scan: None };
                 this.picker = None;
                 if which == ORIGINALS {
@@ -184,7 +199,7 @@ impl Viewer {
         self.notice = None;
         self.scan(ORIGINALS, cx);
         self.scan(EDITS, cx);
-        cx.notify();
+        self.update(cx);
     }
 
     // Selection
@@ -274,7 +289,12 @@ impl Viewer {
                 edits.iter().find(|file| file.path == *path)
             })
             .collect();
-        let mut suggestions = matcher::suggest(
+        let shown = |file: &ImageFile, score| Shown {
+            path: file.path.clone(),
+            name: file.name.clone(),
+            score,
+        };
+        let suggestions = matcher::suggest(
             &original.parsed,
             edits.iter().map(|file| &file.parsed),
             self.settings.prefix_len,
@@ -284,18 +304,11 @@ impl Viewer {
         .map(|found| (&edits[found.index], found.score))
         // Both folders may be the same one.
         .filter(|(file, _)| file.path != original.path)
-        .filter(|(file, _)| !picked.iter().flatten().any(|other| other.path == file.path));
+        .map(|(file, score)| shown(file, Some(score)));
 
-        let shown = |file: &ImageFile, score| Shown {
-            path: file.path.clone(),
-            name: file.name.clone(),
-            score,
-        };
+        let picked = picked.into_iter().map(|file| file.map(|file| shown(file, None))).collect();
         let mut files = vec![Some(shown(original, None))];
-        files.extend(picked.iter().map(|picked| match picked {
-            Some(file) => Some(shown(file, None)),
-            None => suggestions.next().map(|(file, score)| shown(file, Some(score))),
-        }));
+        files.extend(fill_panels(picked, suggestions));
         files
     }
 
@@ -366,9 +379,40 @@ impl Viewer {
     }
 }
 
+/// A file picked by hand replaces the suggestion of its own panel and leaves the others alone.
+/// The replaced suggestion must not move on to the next panel.
+fn fill_panels<T>(
+    picked: Vec<Option<T>>,
+    mut suggestions: impl Iterator<Item = T>,
+) -> Vec<Option<T>> {
+    picked
+        .into_iter()
+        .map(|picked| {
+            let suggestion = suggestions.next();
+            picked.or(suggestion)
+        })
+        .collect()
+}
+
 /// Frees the copy in graphics memory; the pixels themselves go with the last reference.
 fn release(image: LoadedImage, cx: &mut Context<Viewer>) {
     if let Ok(image) = image.result {
         cx.drop_image(image, None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill_panels;
+
+    #[test]
+    fn picking_a_file_changes_only_its_panel() {
+        let fill = |picked: [Option<&'static str>; 2], suggestions: &[&'static str]| {
+            fill_panels(picked.to_vec(), suggestions.iter().copied())
+        };
+        assert_eq!(fill([None, None], &["a", "b", "c"]), [Some("a"), Some("b")]);
+        assert_eq!(fill([Some("x"), None], &["a", "b"]), [Some("x"), Some("b")]);
+        assert_eq!(fill([Some("x"), None], &["a"]), [Some("x"), None], "`a` does not come back");
+        assert_eq!(fill([None, Some("x")], &["a", "b"]), [Some("a"), Some("x")]);
     }
 }

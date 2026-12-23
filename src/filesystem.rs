@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "bmp"];
+const EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "bmp", "cr2"];
 
 pub struct ImageFile {
     pub path: PathBuf,

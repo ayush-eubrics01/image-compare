@@ -2459,6 +2459,7 @@ dependencies = [
 name = "image-compare"
 version = "0.1.0"
 dependencies = [
+ "embed-resource",
  "fast_image_resize",
  "gpui",
  "gpui_platform",
