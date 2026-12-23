@@ -1,0 +1,5 @@
+# GPUI 0.3 tracks the latest stable Rust; 1.99 is too old to compile it.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

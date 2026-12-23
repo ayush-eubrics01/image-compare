@@ -1,0 +1,15 @@
+[package]
+name = "image-compare"
+version = "0.1.0"
+edition = "2024"
+description = "Minimal native viewer that shows an original image next to its AI-edited versions"
+
+[dependencies]
+gpui = { version = "0.3.0", default-features = false, features = ["wayland", "x11"] }
+gpui_platform = { version = "0.3.0", default-features = false, features = ["wayland", "x11"] }
+# Already part of GPUI's dependency tree; listed to decode and downscale images ourselves.
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+
+[profile.release]
+lto = "thin"
+strip = true
