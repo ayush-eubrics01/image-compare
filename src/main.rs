@@ -11,7 +11,22 @@ use gpui::{
     prelude::*, px, size,
 };
 
+/// glibc keeps freed buffers of up to 32 MB for reuse, which adds up to hundreds of megabytes after
+/// decoding a few large photos. A fixed threshold returns them to the system right away.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn return_freed_memory() {
+    unsafe extern "C" {
+        fn mallopt(param: std::ffi::c_int, value: std::ffi::c_int) -> std::ffi::c_int;
+    }
+    const M_MMAP_THRESHOLD: std::ffi::c_int = -3;
+    // SAFETY: matches the declaration in malloc.h and runs before any other thread exists.
+    unsafe { mallopt(M_MMAP_THRESHOLD, 256 * 1024) };
+}
+
 fn main() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    return_freed_memory();
+
     gpui_platform::application().run(|cx: &mut App| {
         cx.bind_keys([
             KeyBinding::new("left", Previous, None),

@@ -13,5 +13,10 @@ image = { version = "0.25", default-features = false, features = ["bmp", "gif", 
 fast_image_resize = { version = "5.5", features = ["image"] }
 
 [profile.release]
-lto = "thin"
 strip = true
+
+# Smallest binary (28 instead of 36 MB) at the price of a build that takes several minutes.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1

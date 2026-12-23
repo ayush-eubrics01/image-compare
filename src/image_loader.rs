@@ -8,6 +8,9 @@ use std::{io, path::Path, sync::Arc};
 /// Width and height in physical pixels.
 pub type Pixels = (u32, u32);
 
+/// Decoded size above which an image is refused instead of exhausting the memory.
+const MAX_BYTES: u64 = 512 * 1024 * 1024;
+
 /// Decodes the first frame of `path`, scaled down to fit into `area`. Smaller images keep their
 /// size. Runs on a background thread; errors are short messages for the image panel.
 pub fn load(path: &Path, area: Pixels) -> Result<Arc<RenderImage>, String> {
@@ -23,6 +26,9 @@ fn decode(path: &Path, area: Pixels) -> Result<image::RgbaImage, String> {
         .map_err(|err| describe(&ImageError::IoError(err)))?
         .into_decoder()
         .map_err(|err| describe(&err))?;
+    if decoder.total_bytes() > MAX_BYTES {
+        return Err("Image is too large".to_owned());
+    }
     // Cameras store rotated photos sideways; edited versions usually are upright already.
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder).map_err(|err| describe(&err))?;
@@ -48,7 +54,7 @@ fn decode(path: &Path, area: Pixels) -> Result<image::RgbaImage, String> {
 
     // GPUI expects BGRA.
     let mut pixels = image.into_rgba8();
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     Ok(pixels)
@@ -145,11 +151,15 @@ mod tests {
     fn reports_errors() {
         let area = (100, 100);
         assert_eq!(decode(&file("missing.jpg"), area).unwrap_err(), "File no longer exists");
-        let tiff = b"II*\0\x08\0\0\0\0\0\0\0\0\0";
-        assert_eq!(load_bytes("tiff.jpg", tiff, area).unwrap_err(), "Unsupported image format");
+        let avif = b"\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf";
+        assert_eq!(load_bytes("avif.jpg", avif, area).unwrap_err(), "Unsupported image format");
         for (name, bytes) in [("empty.jpg", &b""[..]), ("text.png", b"some text")] {
             assert_eq!(load_bytes(name, bytes, area).unwrap_err(), "Damaged or incomplete image");
         }
+        // Only a header that announces 30000 x 30000 pixels.
+        let mut huge = encode((1, 1), ImageFormat::Bmp);
+        huge[18..26].copy_from_slice(&[0x30, 0x75, 0, 0, 0x30, 0x75, 0, 0]);
+        assert_eq!(load_bytes("huge.bmp", &huge, area).unwrap_err(), "Image is too large");
         let png = encode((400, 400), ImageFormat::Png);
         let error = load_bytes("cut.png", &png[..png.len() / 2], area).unwrap_err();
         assert_eq!(error, "Damaged or incomplete image");

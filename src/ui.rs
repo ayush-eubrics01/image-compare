@@ -97,6 +97,8 @@ impl Viewer {
                 path.file_name().unwrap_or(path.as_os_str()).to_string_lossy()
             });
             button(("folder", which), format!("{label}: {name}"), false)
+                .flex_shrink(1.)
+                .min_w_0()
                 .max_w(px(220.))
                 .truncate()
                 .on_click(cx.listener(move |this, _, _, cx| this.choose_folder(which, cx)))
@@ -156,7 +158,7 @@ impl Viewer {
         bar(SETTINGS)
             .border_b_1()
             .justify_center()
-            .child(div().text_color(rgb(DIM)).child("Same first characters"))
+            .child(div().text_color(rgb(DIM)).child("Prefix length"))
             .child(step("prefix-", "−", -1, 0))
             .child(value(prefix))
             .child(step("prefix+", "+", 1, 0))
@@ -290,6 +292,7 @@ impl Viewer {
                 .map(|&(index, score)| {
                     div()
                         .id(index)
+                        .w_full()
                         .h(px(26.))
                         .px(px(12.))
                         .flex()
@@ -321,6 +324,8 @@ impl Viewer {
             }))
             .child(
                 div()
+                    .id("list")
+                    .on_click(|_, _, cx| cx.stop_propagation())
                     .w(px(520.))
                     .h_3_4()
                     .py(px(6.))
