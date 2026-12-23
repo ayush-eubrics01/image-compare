@@ -43,7 +43,8 @@ dialog (`xdg-desktop-portal`, present on all common desktops).
 | `R`           | Read the images again, forget files picked by hand for this photo   |
 | `Esc`         | Close the list or the settings                                      |
 
-JPEG, PNG, WebP, GIF, BMP are supported; animations show their first frame.
+JPEG, PNG, WebP, GIF, BMP and Canon CR2 are supported. Animations show their first frame. For CR2
+files the JPEG that the camera stored in the file is shown, not the raw data itself.
 
 ## How matching works
 
@@ -105,7 +106,7 @@ already part of GPUI) and `fast_image_resize` (15 times faster scaling than `ima
 
 - Embedded color profiles are ignored. A Display P3 photo next to an sRGB edit can therefore show
   a color difference that is not in the files.
-- HEIC, AVIF, TIFF and RAW files are not listed.
+- HEIC, AVIF, TIFF and raw files other than CR2 are not listed.
 - Images above 512 MB decoded (about 170 megapixels) are refused.
 - There is no zoom; images always fit the panel.
 - Developed and tested on Linux. GPUI also supports macOS and Windows, but this is untested there.
