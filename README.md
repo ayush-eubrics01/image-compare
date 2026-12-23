@@ -107,6 +107,8 @@ already part of GPUI) and `fast_image_resize` (15 times faster scaling than `ima
 - Embedded color profiles are ignored. A Display P3 photo next to an sRGB edit can therefore show
   a color difference that is not in the files.
 - HEIC, AVIF, TIFF and raw files other than CR2 are not listed.
+- On Ubuntu 22.04 without a graphics card, the window can stay black on X11. Starting the application
+  with `VK_ICD_FILENAMES=/dev/null image-compare` uses OpenGL instead.
 - Images above 512 MB decoded (about 170 megapixels) are refused.
 - There is no zoom; images always fit the panel.
 - Developed and tested on Linux. GPUI also supports macOS and Windows, but this is untested there.

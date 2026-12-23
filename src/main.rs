@@ -50,7 +50,7 @@ fn main() {
             cx.activate(true);
         }
         let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
-        cx.open_window(
+        let window = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
@@ -64,7 +64,14 @@ fn main() {
                 ..Default::default()
             },
             |window, cx| cx.new(|cx| Viewer::new(window, cx)),
-        )
-        .detach_and_log_err(cx);
+        );
+        // Without a usable graphics driver the application would keep running invisibly.
+        cx.spawn(async move |_| {
+            if let Err(err) = window.await {
+                eprintln!("Cannot open the window: {err:#}");
+                std::process::exit(1);
+            }
+        })
+        .detach();
     });
 }
