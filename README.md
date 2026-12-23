@@ -3,6 +3,22 @@
 A small native viewer that shows an original image next to one or two AI-edited versions of it.
 Written in Rust with [GPUI](https://gpui.rs). It only ever reads your images.
 
+## Download
+
+The [releases page](https://github.com/ayush-eubrics01/image-compare/releases) has a file for each
+system:
+
+- **Windows:** `.exe`, runs without installation.
+- **macOS 12 or later:** `.dmg` for Intel and Apple silicon. Drag the application into Applications.
+- **Ubuntu 22.04 or later, Debian 12 or later:** `.deb`, adds a menu entry.
+- **Other Linux:** `.tar.gz`, to be unpacked into `/usr/local` or `~/.local`.
+
+The files are not signed, so Windows and macOS warn on first start. On Windows choose "More info" and
+"Run anyway". On macOS allow the application in System Settings, Privacy & Security.
+
+To publish a new version, change `version` in `Cargo.toml`, run `cargo check`, commit, and push a tag
+such as `v0.2.0`. GitHub then builds all files and creates the release.
+
 ## Build
 
 You need [rustup](https://rustup.rs) (the right compiler version is picked up from
@@ -111,4 +127,4 @@ already part of GPUI) and `fast_image_resize` (15 times faster scaling than `ima
   with `VK_ICD_FILENAMES=/dev/null image-compare` uses OpenGL instead.
 - Images above 512 MB decoded (about 170 megapixels) are refused.
 - There is no zoom; images always fit the panel.
-- Developed and tested on Linux. GPUI also supports macOS and Windows, but this is untested there.
+- Developed on Linux. On Windows and macOS only starting and showing images is tested, automatically.
