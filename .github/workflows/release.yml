@@ -88,7 +88,9 @@ jobs:
           case "$RUNNER_OS" in
             Linux)
               sudo apt-get install -y ./out/*.deb
-              xvfb-run -s "-screen 0 1280x800x24" \
+              # Without a graphics card, Vulkan of Ubuntu 22.04 (Mesa 23.2) shows only black on Xvfb.
+              # Hiding its drivers selects OpenGL. With an Intel card the same Mesa works.
+              VK_ICD_FILENAMES=/dev/null xvfb-run -s "-screen 0 1280x800x24" \
                 packaging/smoke-test.sh image-compare screenshot/linux.png ;;
             macOS)
               hdiutil attach -mountpoint /tmp/dmg out/*.dmg
